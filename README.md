@@ -80,6 +80,68 @@ O Terraform faz uma única coisa ligada a este repo: registra no Argo CD uma **A
 
 ---
 
+## Fluxo de deploy da aplicação
+
+O laboratório usa **três repositórios**, cada um com uma responsabilidade:
+
+| Repositório | Responsável por |
+|---|---|
+| [Terraform-Local](https://github.com/DereckSilva/Terraform-Local) | Infraestrutura: VM (Terraform), k3s (Ansible) e Argo CD |
+| **k8s-gitops** (este) | Manifests do que roda no cluster |
+| Repositório da aplicação *(a criar)* | Código, testes, `Dockerfile` e pipeline do GitHub Actions |
+
+```
+ repo da aplicação                Docker Hub             k8s-gitops                 cluster
+ ─────────────────                ──────────             ──────────                 ───────
+ versão 1.2.0 → push na main
+   GitHub Actions:
+   1. roda os testes
+   2. docker build + push ───────► usuario/app:1.2.0
+   3. atualiza a versão no ──────────────────────────► app/dev/deployments/app.yaml
+      manifest (commit)                                 image: usuario/app:1.2.0
+                                                                │
+                                                        Argo CD detecta o commit
+                                                                └──── sincroniza ─────► pods com 1.2.0
+                                                                                        (imagem baixada
+                                                                                         do Docker Hub)
+```
+
+1. A versão da aplicação muda no repositório da aplicação e o código chega na `main`.
+2. O GitHub Actions roda os testes. Se algum falhar, o fluxo para aqui.
+3. Com os testes passando, o pipeline gera a imagem Docker com a tag da versão (ex.: `1.2.0`) e envia para o Docker Hub.
+4. O mesmo pipeline faz um commit **neste repositório** atualizando o campo `image:` do manifest para a nova versão.
+5. O Argo CD vê o commit novo, sincroniza o cluster e o Kubernetes baixa a imagem `1.2.0` do Docker Hub.
+
+**Por que o passo 4 é necessário:** o Argo CD observa o **Git**, não o Docker Hub. Se a imagem nova for publicada mas o manifest continuar com a versão antiga, para o Argo CD nada mudou e nenhum deploy acontece. Pelo mesmo motivo, a tag `latest` não é usada: o manifest nunca mudaria.
+
+---
+
+## Estrutura de pastas
+
+```
+.
+├── app/
+│   └── dev/                          # Ambiente de desenvolvimento
+│       ├── namespaces/               # Namespaces do ambiente
+│       ├── deployments/              # Aplicações sem estado
+│       ├── statefulsets/             # Aplicações com estado (ex.: banco de dados)
+│       ├── services/                 # Exposição interna dos pods
+│       ├── ingresses/                # Acesso HTTP/HTTPS de fora do cluster
+│       ├── config-maps/              # Configurações não sensíveis
+│       ├── secrets/                  # Configurações sensíveis (ver regras abaixo)
+│       ├── persistent-volume-claims/ # Pedidos de armazenamento persistente
+│       ├── service-accounts/         # Identidade dos pods
+│       └── rbac/                     # Permissões (Role / RoleBinding)
+└── README.md
+```
+
+- **O ambiente vem primeiro.** Tudo de um ambiente fica em `app/<ambiente>/`, então uma única Application do Argo CD aponta para `app/dev` (lendo as subpastas) e aplica o ambiente inteiro.
+- **Dentro do ambiente, um diretório por tipo de recurso.** Fica fácil achar qualquer manifest.
+- **Novos ambientes** (`hml`, `prod`) são uma cópia de `app/dev/`, com uma Application própria no Argo CD.
+- Os arquivos `.gitkeep` só existem para o Git versionar as pastas vazias; podem ser apagados quando a pasta receber o primeiro manifest.
+
+---
+
 ## Como usar
 
 ### Pré-requisito
@@ -88,7 +150,7 @@ O ambiente do [Terraform-Local](https://github.com/DereckSilva/Terraform-Local) 
 
 ### Adicionar uma aplicação
 
-1. Crie os manifests YAML da aplicação.
+1. Crie os manifests YAML na pasta do recurso correspondente, dentro do ambiente (ex.: `app/dev/deployments/minha-app.yaml`).
 2. Commit e push:
    ```bash
    git add .
