@@ -128,7 +128,7 @@ O laboratório usa **três repositórios**, cada um com uma responsabilidade:
 │       ├── services/                 # Exposição interna dos pods
 │       ├── ingresses/                # Acesso HTTP/HTTPS de fora do cluster
 │       ├── config-maps/              # Configurações não sensíveis
-│       ├── secrets/                  # Configurações sensíveis (ver regras abaixo)
+│       ├── secrets/                  # Referências aos segredos do Vault (nunca os valores)
 │       ├── persistent-volume-claims/ # Pedidos de armazenamento persistente
 │       ├── service-accounts/         # Identidade dos pods
 │       └── rbac/                     # Permissões (Role / RoleBinding)
@@ -139,6 +139,23 @@ O laboratório usa **três repositórios**, cada um com uma responsabilidade:
 - **Dentro do ambiente, um diretório por tipo de recurso.** Fica fácil achar qualquer manifest.
 - **Novos ambientes** (`hml`, `prod`) são uma cópia de `app/dev/`, com uma Application própria no Argo CD.
 - Os arquivos `.gitkeep` só existem para o Git versionar as pastas vazias; podem ser apagados quando a pasta receber o primeiro manifest.
+
+---
+
+## Gerenciamento de segredos
+
+Os segredos (senhas, tokens, chaves de API) são gerenciados pelo **[HashiCorp Vault](https://developer.hashicorp.com/vault/docs)**, e **não** pelos `Secret` padrão do Kubernetes.
+
+**Por que não usar o `Secret` do Kubernetes:** o valor de um `Secret` é apenas codificado em **base64**, não criptografado. Em um repositório GitOps, versionar um `Secret` comum significa publicar a senha no Git, para sempre no histórico.
+
+**Como fica com o Vault:**
+
+- Os valores sensíveis são cadastrados **somente no Vault**, nunca neste repositório.
+- Os manifests em `app/<ambiente>/secrets/` guardam apenas **referências** ao Vault (qual caminho e qual chave buscar), sem nenhum valor.
+- Dentro do cluster, a integração com o Vault busca os valores e os entrega para os pods no momento do deploy.
+- Trocar uma senha é feito no Vault, sem commit e sem expor o valor no Git.
+
+> A forma de integração do Vault com o cluster ainda vai ser estudada e definida.
 
 ---
 
@@ -184,7 +201,7 @@ Depois abra `https://localhost:8080`.
 ## Regras do repositório
 
 - **Nada de `kubectl apply` manual.** Se não está no Git, não deveria estar no cluster — e o `selfHeal` vai desfazer.
-- **Segredos nunca em texto puro.** Use Sealed Secrets (ou External Secrets); `Secret` comum não entra no repositório.
+- **Segredos ficam no Vault.** Nenhum valor sensível entra no repositório (veja [Gerenciamento de segredos](#gerenciamento-de-segredos)).
 - **Versões fixadas.** Imagens com tag explícita — nada de `latest`.
 - **Commits pequenos e descritivos.** Cada commit é um deploy; facilita entender e reverter.
 - **`main` é o que está em produção** no laboratório. Mudanças maiores podem passar por branch + PR antes do merge.
@@ -196,7 +213,8 @@ Depois abra `https://localhost:8080`.
 - [Terraform-Local](https://github.com/DereckSilva/Terraform-Local) — infraestrutura que hospeda o Argo CD
 - [Documentação do Argo CD](https://argo-cd.readthedocs.io/)
 - [OpenGitOps — princípios](https://opengitops.dev/)
-- [Sealed Secrets](https://github.com/bitnami-labs/sealed-secrets)
+- [HashiCorp Vault](https://developer.hashicorp.com/vault/docs)
+- [Vault no Kubernetes](https://developer.hashicorp.com/vault/docs/platform/k8s)
 
 ---
 
