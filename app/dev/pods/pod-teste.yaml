@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-teste
+  labels:
+    app: pod-teste
+spec:
+  containers:
+    - name: nginx
+      image: nginx:1.28-alpine-slim
+      ports:
+        - containerPort: 80
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 50m
+          memory: 32Mi
