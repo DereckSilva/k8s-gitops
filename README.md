@@ -30,7 +30,7 @@ Na prática: **quer mudar o cluster? Faça um commit aqui.**
 │                      │        │                                              │
 │  Terraform → VM      │        │        manifests YAML do cluster             │
 │  Ansible   → k3s     │        └──────────────────────┬───────────────────────┘
-│  Terraform → Argo CD │                               │
+│  Ansible   → Argo CD │                               │
 └──────────┬───────────┘                               │ git pull (polling / webhook)
            │ cria                                      │
            ▼                                           ▼
@@ -52,7 +52,7 @@ Na prática: **quer mudar o cluster? Faça um commit aqui.**
 | [Terraform-Local](https://github.com/DereckSilva/Terraform-Local) | VM, rede, SO, instalação do k3s e do **Argo CD** (o "ovo" que precisa existir antes do GitOps) |
 | **k8s-gitops** (este) | Tudo o que roda **dentro** do cluster depois que o Argo CD está de pé |
 
-O Terraform faz uma única coisa ligada a este repo: registra no Argo CD uma **Application** apontando para este repositório. A partir daí, o Argo CD assume.
+O Ansible instala o Argo CD no cluster. A integração planejada prevê o registro de uma **Application** apontando para este repositório. A partir daí, o Argo CD assume a sincronização dos manifests.
 
 ---
 
@@ -88,10 +88,12 @@ O laboratório usa **três repositórios**, cada um com uma responsabilidade:
 |---|---|
 | [Terraform-Local](https://github.com/DereckSilva/Terraform-Local) | Infraestrutura: VM (Terraform), k3s (Ansible) e Argo CD |
 | **k8s-gitops** (este) | Manifests do que roda no cluster |
-| Repositório da aplicação *(a criar)* | Código, testes, `Dockerfile` e pipeline do GitHub Actions |
+| [kasugai-alert](https://github.com/DereckSilva/kasugai-alert) | Código, testes, `Dockerfile` e pipeline do GitHub Actions |
+
+O Kasugai Alert está em fase inicial de desenvolvimento. O fluxo abaixo descreve a integração planejada entre a aplicação, o Docker Hub e este repositório.
 
 ```
- repo da aplicação                Docker Hub             k8s-gitops                 cluster
+ kasugai-alert                    Docker Hub             k8s-gitops                 cluster
  ─────────────────                ──────────             ──────────                 ───────
  versão 1.2.0 → push na main
    GitHub Actions:
@@ -106,7 +108,7 @@ O laboratório usa **três repositórios**, cada um com uma responsabilidade:
                                                                                          do Docker Hub)
 ```
 
-1. A versão da aplicação muda no repositório da aplicação e o código chega na `main`.
+1. A versão da aplicação muda no repositório kasugai-alert e o código chega na `main`.
 2. O GitHub Actions roda os testes. Se algum falhar, o fluxo para aqui.
 3. Com os testes passando, o pipeline gera a imagem Docker com a tag da versão (ex.: `1.2.0`) e envia para o Docker Hub.
 4. O mesmo pipeline faz um commit **neste repositório** atualizando o campo `image:` do manifest para a nova versão.
