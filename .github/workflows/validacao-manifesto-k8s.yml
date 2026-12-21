@@ -1,0 +1,24 @@
+name: Validar Manifestos K8s
+
+on:
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'app/dev/**'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Instalar Kubeconform
+        uses: bmuschko/setup-kubeconform@v1
+
+      - name: Validar manifestos
+        run: |
+          kubeconform -strict -summary -verbose \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            ./k8s/
