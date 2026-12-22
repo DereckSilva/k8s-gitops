@@ -7,7 +7,7 @@ on:
       - 'app/dev/**'
 
 jobs:
-  validate:
+  validacao-manifesto-k8s:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do código
@@ -19,6 +19,7 @@ jobs:
       - name: Validar manifestos
         run: |
           kubeconform -strict -summary -verbose \
+            -skip Kustomization \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-            ./k8s/
+            ./app/dev/
