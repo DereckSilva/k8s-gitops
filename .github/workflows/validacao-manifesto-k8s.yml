@@ -1,0 +1,37 @@
+name: Validar Manifestos K8s
+
+on:
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  validacao-manifesto-k8s:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Verifica alteração na pasta app/dev
+        id: git_check
+        run: |
+          if git diff --quiet HEAD~1 HEAD -- app/dev/; then
+            echo "mudou=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "mudou=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Instalar Kubeconform
+        if: steps.git_check.outputs.mudou == 'true'
+        uses: bmuschko/setup-kubeconform@v1
+
+      - name: Validar manifestos
+        if: steps.git_check.outputs.mudou == 'true'
+        working-directory: app/dev/
+        run: |
+          kubeconform -strict -summary -verbose \
+            -skip Kustomization \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            ./app/dev/
