@@ -1,6 +1,6 @@
 # k8s-gitops — Estado desejado do cluster
 
-Repositório **GitOps** do laboratório DevOps local. Aqui fica **tudo o que deve rodar no cluster Kubernetes**: aplicações, componentes de plataforma e a stack de observabilidade, descritos de forma declarativa (manifests YAML).
+Repositório **GitOps** do laboratório DevOps local. Aqui fica **tudo o que deve rodar no cluster Kubernetes**: aplicações, componentes de plataforma e a stack de observabilidade, descritos de forma declarativa em um **chart Helm**.
 
 Este repositório **não é aplicado à mão**. Quem aplica é o **Argo CD**, que roda dentro do cluster k3s criado pelo projeto de infraestrutura:
 
@@ -28,7 +28,7 @@ Na prática: **quer mudar o cluster? Faça um commit aqui.**
 │   Terraform-Local    │        │                 k8s-gitops                   │
 │  (infraestrutura)    │        │              (este repositório)              │
 │                      │        │                                              │
-│  Terraform → VM      │        │        manifests YAML do cluster             │
+│  Terraform → VM      │        │          chart Helm da aplicação             │
 │  Ansible   → k3s     │        └──────────────────────┬───────────────────────┘
 │  Ansible   → Argo CD │                               │
 └──────────┬───────────┘                               │ git pull (polling / webhook)
@@ -99,8 +99,8 @@ O Kasugai Alert está em fase inicial de desenvolvimento. O fluxo abaixo descrev
    GitHub Actions:
    1. roda os testes
    2. docker build + push ───────► usuario/app:1.2.0
-   3. atualiza a versão no ──────────────────────────► app/dev/deployments/app.yaml
-      manifest (commit)                                 image: usuario/app:1.2.0
+   3. atualiza a versão no ──────────────────────────► app/values-dev.yaml
+      values (commit)                                   image.tag: "1.2.0"
                                                                 │
                                                         Argo CD detecta o commit
                                                                 └──── sincroniza ─────► pods com 1.2.0
@@ -111,10 +111,10 @@ O Kasugai Alert está em fase inicial de desenvolvimento. O fluxo abaixo descrev
 1. A versão da aplicação muda no repositório kasugai-alert e o código chega na `main`.
 2. O GitHub Actions roda os testes. Se algum falhar, o fluxo para aqui.
 3. Com os testes passando, o pipeline gera a imagem Docker com a tag da versão (ex.: `1.2.0`) e envia para o Docker Hub.
-4. O mesmo pipeline faz um commit **neste repositório** atualizando o campo `image:` do manifest para a nova versão.
+4. O mesmo pipeline faz um commit **neste repositório** atualizando o `image.tag` do arquivo de values do ambiente (ex.: `app/values-dev.yaml`) para a nova versão.
 5. O Argo CD vê o commit novo, sincroniza o cluster e o Kubernetes baixa a imagem `1.2.0` do Docker Hub.
 
-**Por que o passo 4 é necessário:** o Argo CD observa o **Git**, não o Docker Hub. Se a imagem nova for publicada mas o manifest continuar com a versão antiga, para o Argo CD nada mudou e nenhum deploy acontece. Pelo mesmo motivo, a tag `latest` não é usada: o manifest nunca mudaria.
+**Por que o passo 4 é necessário:** o Argo CD observa o **Git**, não o Docker Hub. Se a imagem nova for publicada mas o values continuar com a versão antiga, para o Argo CD nada mudou e nenhum deploy acontece. Pelo mesmo motivo, a tag `latest` não é usada: o values nunca mudaria.
 
 ---
 
@@ -122,25 +122,29 @@ O Kasugai Alert está em fase inicial de desenvolvimento. O fluxo abaixo descrev
 
 ```
 .
-├── app/
-│   └── dev/                          # Ambiente de desenvolvimento
-│       ├── namespaces/               # Namespaces do ambiente
-│       ├── deployments/              # Aplicações sem estado
-│       ├── statefulsets/             # Aplicações com estado (ex.: banco de dados)
-│       ├── services/                 # Exposição interna dos pods
-│       ├── ingresses/                # Acesso HTTP/HTTPS de fora do cluster
-│       ├── config-maps/              # Configurações não sensíveis
-│       ├── secrets/                  # Referências aos segredos do Vault (nunca os valores)
-│       ├── persistent-volume-claims/ # Pedidos de armazenamento persistente
-│       ├── service-accounts/         # Identidade dos pods
-│       └── rbac/                     # Permissões (Role / RoleBinding)
+├── .github/
+│   └── workflows/
+│       └── validacao-manifesto-k8s.yml  # Valida o chart em todo PR para a main
+├── app/                                 # Chart Helm da aplicação (kasugai-alert)
+│   ├── Chart.yaml                       # Nome, descrição e versão do chart
+│   ├── values.yaml                      # Valores padrão (imagem, réplicas, porta, recursos)
+│   ├── values-dev.yaml                  # Sobrescritas do ambiente de dev (vazio por enquanto)
+│   ├── .helmignore                      # Arquivos ignorados ao empacotar o chart
+│   └── templates/                       # Manifests com variáveis do Helm
+│       ├── _helpers.tpl                 # Funções reutilizáveis (nomes e labels)
+│       ├── deployment.yaml              # Deployment da aplicação
+│       └── service.yaml                 # Service que expõe os pods dentro do cluster
 └── README.md
 ```
 
-- **O ambiente vem primeiro.** Tudo de um ambiente fica em `app/<ambiente>/`, então uma única Application do Argo CD aponta para `app/dev` (lendo as subpastas) e aplica o ambiente inteiro.
-- **Dentro do ambiente, um diretório por tipo de recurso.** Fica fácil achar qualquer manifest.
-- **Novos ambientes** (`hml`, `prod`) são uma cópia de `app/dev/`, com uma Application própria no Argo CD.
-- Os arquivos `.gitkeep` só existem para o Git versionar as pastas vazias; podem ser apagados quando a pasta receber o primeiro manifest.
+**Como as partes se encaixam:**
+
+- Os arquivos em `templates/` são manifests do Kubernetes com variáveis (`{{ .Values.... }}`). O Helm preenche essas variáveis e gera os manifests finais.
+- O `values.yaml` tem os valores **padrão**, que valem para qualquer ambiente.
+- Cada ambiente tem um `values-<ambiente>.yaml` com **só o que muda** nele. Hoje o `values-dev.yaml` está vazio, então dev usa os valores padrão do `values.yaml`.
+- O Argo CD renderiza o chart usando o `values.yaml` e, por cima dele, o values do ambiente.
+
+**Novos ambientes** (`hml`, `prod`) são um novo arquivo `values-hml.yaml` / `values-prod.yaml`, com uma Application própria no Argo CD apontando para o mesmo chart.
 
 ---
 
@@ -153,7 +157,7 @@ Os segredos (senhas, tokens, chaves de API) são gerenciados pelo **[HashiCorp V
 **Como fica com o Vault:**
 
 - Os valores sensíveis são cadastrados **somente no Vault**, nunca neste repositório.
-- Os manifests em `app/<ambiente>/secrets/` guardam apenas **referências** ao Vault (qual caminho e qual chave buscar), sem nenhum valor.
+- O chart e os arquivos de values guardam apenas **referências** ao Vault (qual caminho e qual chave buscar), sem nenhum valor.
 - Dentro do cluster, a integração com o Vault busca os valores e os entrega para os pods no momento do deploy.
 - Trocar uma senha é feito no Vault, sem commit e sem expor o valor no Git.
 
@@ -167,19 +171,25 @@ Os segredos (senhas, tokens, chaves de API) são gerenciados pelo **[HashiCorp V
 
 O ambiente do [Terraform-Local](https://github.com/DereckSilva/Terraform-Local) precisa estar de pé (VM + k3s + Argo CD). Depois disso, este repositório é tudo de que você precisa.
 
-### Adicionar uma aplicação
+### Alterar a aplicação
 
-1. Crie os manifests YAML na pasta do recurso correspondente, dentro do ambiente (ex.: `app/dev/deployments/minha-app.yaml`).
-2. Commit e push:
+1. Altere os templates em `app/templates/` ou os valores em `app/values.yaml` / `app/values-<ambiente>.yaml`.
+2. Valide localmente antes de subir:
+   ```bash
+   helm lint ./app
+   helm template kasugai ./app -f app/values-dev.yaml
+   ```
+   O segundo comando mostra os manifests finais, exatamente como o Argo CD vai aplicar em dev.
+3. Commit e push em uma branch, e abra um PR para a `main`:
    ```bash
    git add .
-   git commit -m "feat(apps): adiciona minha-app"
+   git commit -m "feat(app): descrição da mudança"
    git push
    ```
-3. Acompanhe no Argo CD (UI ou CLI):
+4. O PR dispara a [validação automática](#validação-automática). Depois do merge, acompanhe no Argo CD (UI ou CLI):
    ```bash
    argocd app list
-   argocd app get minha-app
+   argocd app get <nome-da-application>
    ```
 
 ### Forçar uma sincronização (sem esperar o polling)
@@ -200,13 +210,23 @@ Depois abra `https://localhost:8080`.
 
 ---
 
+## Validação automática
+
+Todo pull request para a `main` roda o workflow [validacao-manifesto-k8s.yml](.github/workflows/validacao-manifesto-k8s.yml), que barra manifests quebrados antes de chegarem ao cluster:
+
+1. **`helm lint`** confere a estrutura do chart e a sintaxe dos templates.
+2. **`helm template`** gera os manifests finais a partir do chart.
+3. **[kubeconform](https://github.com/yannh/kubeconform)** valida os manifests gerados contra o schema do Kubernetes, em modo estrito: campo com nome errado ou tipo errado reprova o PR.
+
+---
+
 ## Regras do repositório
 
 - **Nada de `kubectl apply` manual.** Se não está no Git, não deveria estar no cluster — e o `selfHeal` vai desfazer.
 - **Segredos ficam no Vault.** Nenhum valor sensível entra no repositório (veja [Gerenciamento de segredos](#gerenciamento-de-segredos)).
 - **Versões fixadas.** Imagens com tag explícita — nada de `latest`.
 - **Commits pequenos e descritivos.** Cada commit é um deploy; facilita entender e reverter.
-- **`main` é o que está em produção** no laboratório. Mudanças maiores podem passar por branch + PR antes do merge.
+- **`main` é o que está em produção** no laboratório. Mudanças entram por branch + PR, e o merge só acontece com a validação automática passando.
 
 ---
 
@@ -246,6 +266,8 @@ flowchart LR
 - [Terraform-Local](https://github.com/DereckSilva/Terraform-Local) — infraestrutura que hospeda o Argo CD
 - [Documentação do Argo CD](https://argo-cd.readthedocs.io/)
 - [OpenGitOps — princípios](https://opengitops.dev/)
+- [Documentação do Helm](https://helm.sh/docs/)
+- [kubeconform](https://github.com/yannh/kubeconform)
 - [HashiCorp Vault](https://developer.hashicorp.com/vault/docs)
 - [Vault no Kubernetes](https://developer.hashicorp.com/vault/docs/platform/k8s)
 

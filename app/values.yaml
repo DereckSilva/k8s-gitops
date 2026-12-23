@@ -1,0 +1,19 @@
+replicaCount: 2
+
+image:
+  repository: nginx
+  tag: "1.25"
+
+service:
+  externalPort: 8080
+  name: kasugai-service
+  internalPort: 80
+  type: ClusterIP
+
+resources:
+  limits: 
+    cpu: "0.5"
+    memory: "256Mi"
+  requests:
+    cpu: "0.25"
+    memory: "128Mi"
