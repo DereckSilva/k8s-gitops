@@ -88,12 +88,12 @@ O laboratório usa **três repositórios**, cada um com uma responsabilidade:
 |---|---|
 | [Terraform-Local](https://github.com/DereckSilva/Terraform-Local) | Infraestrutura: VM (Terraform), k3s (Ansible) e Argo CD |
 | **k8s-gitops** (este) | Manifests do que roda no cluster |
-| [kasugai-alert](https://github.com/DereckSilva/kasugai-alert) | Código, testes, `Dockerfile` e pipeline do GitHub Actions |
+| [kasugai-hub](https://github.com/DereckSilva/kasugai-hub) | Código, testes, `Dockerfile` e pipeline do GitHub Actions |
 
-O Kasugai Alert está em fase inicial de desenvolvimento. O fluxo abaixo descreve a integração planejada entre a aplicação, o Docker Hub e este repositório.
+O Kasugai Hub está em fase inicial de desenvolvimento. O fluxo abaixo descreve a integração planejada entre a aplicação, o Docker Hub e este repositório.
 
 ```
- kasugai-alert                    Docker Hub             k8s-gitops                 cluster
+ kasugai-hub                      Docker Hub             k8s-gitops                 cluster
  ─────────────────                ──────────             ──────────                 ───────
  versão 1.2.0 → push na main
    GitHub Actions:
@@ -108,7 +108,7 @@ O Kasugai Alert está em fase inicial de desenvolvimento. O fluxo abaixo descrev
                                                                                          do Docker Hub)
 ```
 
-1. A versão da aplicação muda no repositório kasugai-alert e o código chega na `main`.
+1. A versão da aplicação muda no repositório kasugai-hub e o código chega na `main`.
 2. O GitHub Actions roda os testes. Se algum falhar, o fluxo para aqui.
 3. Com os testes passando, o pipeline gera a imagem Docker com a tag da versão (ex.: `1.2.0`) e envia para o Docker Hub.
 4. O mesmo pipeline faz um commit **neste repositório** atualizando o `image.tag` do arquivo de values do ambiente (ex.: `app/values-dev.yaml`) para a nova versão.
@@ -125,7 +125,7 @@ O Kasugai Alert está em fase inicial de desenvolvimento. O fluxo abaixo descrev
 ├── .github/
 │   └── workflows/
 │       └── validacao-manifesto-k8s.yml  # Valida o chart em todo PR para a main
-├── app/                                 # Chart Helm da aplicação (kasugai-alert)
+├── app/                                 # Chart Helm da aplicação (kasugai-hub)
 │   ├── Chart.yaml                       # Nome, descrição e versão do chart
 │   ├── values.yaml                      # Valores padrão (imagem, réplicas, porta, recursos)
 │   ├── values-dev.yaml                  # Sobrescritas do ambiente de dev (vazio por enquanto)
@@ -234,7 +234,7 @@ Todo pull request para a `main` roda o workflow [validacao-manifesto-k8s.yml](.g
 
 O planejamento do projeto inteiro (infraestrutura, GitOps e aplicação) fica num único quadro:
 
-**[Kasugai Alert - quadro de entrega (GitHub Projects)](https://github.com/users/DereckSilva/projects/4/views/4)**
+**[Kasugai Hub - quadro de entrega (GitHub Projects)](https://github.com/users/DereckSilva/projects/4/views/4)**
 
 Cada tarefa é uma issue no repositório onde o trabalho acontece, com uma label de fase. A ordem de execução é definida pelas dependências **"blocked by"** de cada issue: uma tarefa só deve começar quando as issues que a bloqueiam estiverem fechadas.
 
@@ -246,8 +246,8 @@ flowchart LR
     subgraph K8["k8s-gitops"]
         B5["5 Cluster: ArgoCD, storage, cert-manager"] --> B51["5.1 Vault com k8s auth"] --> B52["Banco e deploy da aplicação"] --> B6["6 CD com ArgoCD"]
     end
-    subgraph APP["kasugai-alert"]
-        C1["1 Base"] --> C11["1.1 Prototipagem"] --> C2["2 Autenticação"] --> C3["3 E-mail"] --> C4["4 Despesas"] --> C5["5 Notificações"] --> C6["6 Testes e CI"]
+    subgraph APP["kasugai-hub"]
+        C1["3 Base, Inertia + React e prototipagem"] --> C2["4 Cadastro e acesso"] --> C3["5 Ordens e orçamentos"] --> C4["6 WhatsApp e prazos"] --> C6["7 Testes, CI e CD"]
     end
     A4 --> B5
     C6 -->|"imagem no Docker Hub"| B52
@@ -257,7 +257,7 @@ flowchart LR
 | --- | --- | --- |
 | [Terraform-Local](https://github.com/DereckSilva/Terraform-Local) | VMs no KVM, cluster k3s e Redis | [ver issues](https://github.com/DereckSilva/Terraform-Local/issues?q=is%3Aissue) |
 | [k8s-gitops](https://github.com/DereckSilva/k8s-gitops) | Manifests, ArgoCD, Vault e deploy | [ver issues](https://github.com/DereckSilva/k8s-gitops/issues?q=is%3Aissue) |
-| [kasugai-alert](https://github.com/DereckSilva/kasugai-alert) | Aplicação Laravel + Blade e pipeline de CI | [ver issues](https://github.com/DereckSilva/kasugai-alert/issues?q=is%3Aissue) |
+| [kasugai-hub](https://github.com/DereckSilva/kasugai-hub) | Aplicação Laravel + Inertia + React e pipeline de CI | [ver issues](https://github.com/DereckSilva/kasugai-hub/issues?q=is%3Aissue) |
 
 ---
 
